@@ -1,8 +1,12 @@
 {
+    "only": ["./src"],
     "env": {
         "test": {
             "presets": [
-                ["@babel/env"]
+                ["@babel/env", {
+                    "targets": { "node": "24" },
+                    "modules": "commonjs"
+                }]
             ]
         },
         "commonjs": {

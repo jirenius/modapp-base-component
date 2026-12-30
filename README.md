@@ -177,3 +177,13 @@ Unrenders the component and removes its element(s) from the parent element.<br>
 Only called after render and never called two times in succession without a call to render in between.
 
 **Kind**: instance method of [<code>Component</code>](#Component)
+
+## Development
+
+Use Node.js 24 or newer for development. Run `npm install` in the repository root to install dependencies.
+
+- `npm test` runs ESLint and the unit tests.
+- `npm run test:unit` runs the unit tests with the built-in Node.js test runner.
+- `npm run coverage` runs the same tests and prints a coverage report.
+
+The test commands use Babel to compile the source to CommonJS in `.test-lib/` so Node can resolve extensionless imports. Source maps point test failures and coverage back to `src/`.
