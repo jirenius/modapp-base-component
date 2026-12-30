@@ -45,15 +45,17 @@
     "src"
   ],
   "scripts": {
-    "clean": "rimraf lib dist es",
+    "clean": "rimraf lib dist es .test-lib",
     "build": "npm run clean && npm run build:commonjs && npm run build:es && npm run build:umd && npm run build:umd:min",
     "build:commonjs": "cross-env BABEL_ENV=commonjs babel src --out-dir lib",
     "build:es": "cross-env BABEL_ENV=es babel src --out-dir es",
     "build:umd": "cross-env BABEL_ENV=es NODE_ENV=development node_modules/.bin/rollup src/index.js --config --sourcemap --file dist/modapp-base-component.js",
     "build:umd:min": "cross-env BABEL_ENV=es NODE_ENV=production rollup src/index.js --config --file dist/modapp-base-component.min.js",
-    "eslint": "eslint src/**/*.js",
-    "test:unit": "rimraf .test-lib && cross-env BABEL_ENV=commonjs babel src --out-dir .test-lib && node test/jsx-runtime.test.js",
-    "test": "npm run eslint && npm run test:unit"
+    "eslint": "eslint src test",
+    "test": "npm run eslint && npm run test:unit",
+    "test:build": "rimraf .test-lib && cross-env BABEL_ENV=test babel src --out-dir .test-lib --source-maps inline",
+    "test:unit": "npm run test:build && node --enable-source-maps --test \"test/**/*.test.js\"",
+    "coverage": "npm run test:build && node --enable-source-maps --test --experimental-test-coverage \"test/**/*.test.js\""
   },
   "repository": {
     "type": "git",

@@ -1,4 +1,5 @@
-const assert = require('assert');
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
 const runtime = require('../.test-lib/jsx/jsx-runtime.js');
 const BaseElemModule = require('../.test-lib/Elem.js');
 const BaseIndexModule = require('../.test-lib/index.js');
@@ -24,16 +25,6 @@ const Select = jsxModule.Select;
 const Textarea = jsxModule.Textarea;
 const Txt = jsxModule.Txt;
 const Transition = jsxModule.Transition;
-
-function test(name, callback) {
-	try {
-		callback();
-		console.log('PASS', name);
-	} catch (err) {
-		console.error('FAIL', name);
-		throw err;
-	}
-}
 
 test('creates nested element nodes', function() {
 	let node = jsxs('ul', {
@@ -109,7 +100,7 @@ test('returns Button instances for JSX component tags', function() {
 
 test('returns Checkbox and Radio instances for JSX component tags', function() {
 	let checkbox = jsx(Checkbox, { checked: true });
-	let radio = jsx(Radio, { checked: false, attributes: { name: 'group' } });
+	let radio = jsx(Radio, { checked: false, attributes: { name: 'group' }});
 
 	assert.ok(checkbox instanceof Checkbox);
 	assert.strictEqual(checkbox.isChecked(), true);
@@ -145,7 +136,7 @@ test('returns Html instances for JSX component tags', function() {
 
 test('returns Select instances for JSX component tags', function() {
 	let select = jsx(Select, {
-		options: [ { value: 'a', text: 'Alpha' } ],
+		options: [{ value: 'a', text: 'Alpha' }],
 		optionFactory: option => new Txt(option.text),
 		className: 'picker',
 	});
