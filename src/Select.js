@@ -1,5 +1,5 @@
-import RootElem from './RootElem';
-import Txt from './Txt';
+import RootElem from './RootElem.js';
+import Txt from './Txt.js';
 import { obj } from 'modapp-utils';
 
 /**

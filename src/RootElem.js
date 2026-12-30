@@ -1,4 +1,4 @@
-import Elem from './Elem';
+import Elem from './Elem.js';
 
 /**
  * An Elem wrapper only exposing root methods.

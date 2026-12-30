@@ -1,4 +1,4 @@
-import RootElem from './RootElem';
+import RootElem from './RootElem.js';
 
 /**
  * A checkbox component

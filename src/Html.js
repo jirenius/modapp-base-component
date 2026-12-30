@@ -1,6 +1,6 @@
 import { anim } from 'modapp-utils';
-import RootElem from './RootElem';
-import { translate, onLocaleUpdate, offLocaleUpdate } from './utils/l10n';
+import RootElem from './RootElem.js';
+import { translate, onLocaleUpdate, offLocaleUpdate } from './utils/l10n.js';
 
 /**
  * A html component
