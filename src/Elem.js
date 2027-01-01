@@ -24,7 +24,7 @@
  */
 
 /**
- * HTML node object
+ * HTML node object. Element lookups return the first inserted node, or null for empty markup.
  * @typedef {Object} Elem~html
  * @property {string} html HTML to be put in the node
  * @property {string} [id] Node id used to access the node.
@@ -155,6 +155,22 @@ function removeNodeIds(children, idNode) {
 	}
 }
 
+function parseHtml(parent, html) {
+	let template = document.createElement('template');
+	let fragment = template.content;
+	if (parent.nodeType === 1) {
+		// Preserve the parent's parsing context (e.g. table rows) in an inert document.
+		let context = fragment.ownerDocument.createElementNS(parent.namespaceURI, parent.localName);
+		context.insertAdjacentHTML('beforeend', html);
+		while (context.firstChild) {
+			fragment.appendChild(context.firstChild);
+		}
+	} else {
+		template.innerHTML = html;
+	}
+	return fragment;
+}
+
 // A component can successfully render with a null or undefined result.
 const renderFailed = Symbol('renderFailed');
 
@@ -216,7 +232,8 @@ class Elem {
 
 		this._unrenderNode(this.node);
 
-		if (this._getType(this.node) !== 'component') {
+		let type = this._getType(this.node);
+		if (type === 'tag' || type === 'text') {
 			this.el.parentNode.removeChild(this.el);
 		}
 		this.el = null;
@@ -779,13 +796,12 @@ class Elem {
 				return txtNode;
 
 			case 'html':
-				let r = document.createRange();
-				r.selectNodeContents(div);
-				let eo = r.endOffset;
-				div.insertAdjacentHTML('beforeend', node.html);
-				r.selectNodeContents(div);
-				r.setStart(div, eo);
-				return r.cloneContents();
+				let fragment = parseHtml(div, node.html);
+				// Connecting custom elements can synchronously change the parent's children.
+				node.htmlNodes = Array.from(fragment.childNodes);
+				node.el = node.htmlNodes[0] || null;
+				div.appendChild(fragment);
+				return node.el;
 
 			case 'component':
 				try {
@@ -832,6 +848,16 @@ class Elem {
 				break;
 
 			case 'text':
+				node.el = null;
+				break;
+
+			case 'html':
+				for (let child of node.htmlNodes) {
+					if (child.parentNode) {
+						child.parentNode.removeChild(child);
+					}
+				}
+				node.htmlNodes = null;
 				node.el = null;
 				break;
 

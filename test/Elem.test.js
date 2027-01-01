@@ -3,11 +3,22 @@ const assert = require('node:assert/strict');
 const { Context, Elem, Fragment, Pair, Select } = require('../.test-lib/index.js');
 
 function renderElem(t, elem = new Elem(n => n.elem('div', [ n.elem('child', 'button') ]))) {
-	function createElement() {
+	function createElement(tagName) {
 		const el = new EventTarget();
+		el.nodeType = 1;
+		el.localName = tagName;
 		el.childNodes = [];
 		Object.defineProperty(el, 'firstChild', { get: () => el.childNodes[0] || null });
 		el.appendChild = child => {
+			if (child.nodeType === 11) {
+				while (child.firstChild) {
+					el.appendChild(child.firstChild);
+				}
+				return child;
+			}
+			if (child.parentNode) {
+				child.parentNode.removeChild(child);
+			}
 			el.childNodes.push(child);
 			child.parentNode = el;
 			return child;
@@ -19,6 +30,11 @@ function renderElem(t, elem = new Elem(n => n.elem('div', [ n.elem('child', 'but
 			child.parentNode = null;
 			return child;
 		};
+		if (tagName === 'template') {
+			el.content = createElement();
+			el.content.nodeType = 11;
+			el.content.ownerDocument = document;
+		}
 		return el;
 	}
 
@@ -87,6 +103,60 @@ test('Elem does not unrender a component whose render failed and allows a retry'
 	assert.strictEqual(elem.render(parent), parent.firstChild);
 	elem.unrender();
 	assert.strictEqual(parent.childNodes.length, 0);
+});
+
+test('HTML roots track live nodes and remove only their own markup on unrender', t => {
+	const parent = renderElem(t).getElement();
+	const before = parent.firstChild;
+	const elem = new Elem(n => n.html('content', '<b>hello</b> world'));
+	document.createElementNS = (ns, tagName) => {
+		assert.strictEqual(tagName, parent.localName);
+		const context = document.createElement(tagName);
+		context.insertAdjacentHTML = (position, html) => {
+			assert.strictEqual(position, 'beforeend');
+			assert.strictEqual(html, '<b>hello</b> world');
+			context.appendChild(document.createElement('b'));
+			context.appendChild(document.createTextNode(' world'));
+		};
+		return context;
+	};
+
+	// Simulate a connectedCallback adding a sibling during insertion.
+	const append = parent.appendChild;
+	const after = document.createTextNode('after');
+	parent.appendChild = child => {
+		append(child);
+		if (child.nodeType === 11) {
+			append(after);
+		}
+	};
+	const first = elem.render(parent);
+	const text = parent.childNodes[2];
+	assert.strictEqual(first, parent.childNodes[1]);
+	assert.strictEqual(elem.getElement(), first);
+	assert.strictEqual(elem.getNode('content'), first);
+	elem.unrender();
+	assert.strictEqual(first.parentNode, null);
+	assert.strictEqual(text.parentNode, null);
+	assert.strictEqual(elem.getElement(), null);
+	assert.strictEqual(elem.getNode('content'), null);
+	assert.strictEqual(parent.childNodes.length, 2);
+	assert.strictEqual(parent.firstChild, before);
+	assert.strictEqual(parent.childNodes[1], after);
+
+	assert.notStrictEqual(elem.render(parent), first);
+	elem.unrender();
+	assert.strictEqual(parent.childNodes.length, 2);
+});
+
+test('empty HTML roots can be unrendered without removing existing siblings', t => {
+	const parent = renderElem(t).getElement();
+	const before = parent.firstChild;
+	document.createElementNS = () => ({ insertAdjacentHTML() {} });
+	const elem = new Elem(n => n.html(''));
+	assert.strictEqual(elem.render(parent), null);
+	elem.unrender();
+	assert.strictEqual(parent.firstChild, before);
 });
 
 test('setEvent attaches a listener after render and forwards context and event', t => {
