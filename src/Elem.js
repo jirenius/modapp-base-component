@@ -572,7 +572,7 @@ class Elem {
 		if (node.el) {
 			node.eventListeners = node.eventListeners || {};
 			let cb = function(cb, ev) { cb(this.ctx, ev); }.bind(this, callback);
-			el.addEventListener(event, cb);
+			node.el.addEventListener(event, cb);
 			node.eventListeners[event] = cb;
 		}
 	}
