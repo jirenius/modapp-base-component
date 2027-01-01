@@ -1,12 +1,13 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { Button, Context, Elem, Fragment, Pair, Select } = require('../.test-lib/index.js');
+const { Button, Context, Elem, Fragment, Pair, RootElem, Select } = require('../.test-lib/index.js');
 
 function renderElem(t, elem = new Elem(n => n.elem('div', [ n.elem('child', 'button') ]))) {
 	function createElement(tagName) {
 		const el = new EventTarget();
 		el.nodeType = 1;
 		el.localName = tagName;
+		el.style = {};
 		el.childNodes = [];
 		Object.defineProperty(el, 'firstChild', { get: () => el.childNodes[0] || null });
 		el.appendChild = child => {
@@ -157,6 +158,17 @@ test('empty HTML roots can be unrendered without removing existing siblings', t 
 	assert.strictEqual(elem.render(parent), null);
 	elem.unrender();
 	assert.strictEqual(parent.firstChild, before);
+});
+
+test('RootElem.getStyle returns the stored style before render and the live style after render', t => {
+	const root = new RootElem('div');
+	root.setStyle('color', 'red');
+	assert.strictEqual(root.getStyle('color'), 'red');
+
+	renderElem(t, root);
+	root.getElement().style.color = 'blue';
+	assert.strictEqual(root.getStyle('color'), 'blue');
+	root.unrender();
 });
 
 test('Button passes itself and the original click event to its callback', t => {
