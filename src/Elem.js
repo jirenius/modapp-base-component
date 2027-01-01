@@ -561,7 +561,7 @@ class Elem {
 	}
 
 	setNodeDisabled(id, disabled) {
-		return this.setNodeProperty(this._getNode(id), 'disabled', disabled);
+		return this._setProperty(this._getNode(id), 'disabled', disabled);
 	}
 
 	setEvent(event, callback) {
