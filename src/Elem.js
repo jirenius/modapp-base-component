@@ -129,12 +129,12 @@ function prepareNodeArray(children) {
 }
 
 function prepareNode(node) {
-	if (!node) {
-		return node;
+	if (typeof node === 'function') {
+		node = node(n);
 	}
 
-	if (typeof node === 'function') {
-		return node(n);
+	if (!node) {
+		return node;
 	}
 
 	let c = Object.assign({}, node);
@@ -142,6 +142,17 @@ function prepareNode(node) {
 		c.children = prepareNodeArray(c.children);
 	}
 	return c;
+}
+
+function removeNodeIds(children, idNode) {
+	for (let child of children) {
+		if (child.id) {
+			delete idNode[child.id];
+		}
+		if (child.children) {
+			removeNodeIds(child.children, idNode);
+		}
+	}
 }
 
 /**
@@ -172,9 +183,9 @@ class Elem {
 
 		this.node = prepareNode(node);
 
-		this.idNode = {};
+		this.idNode = Object.create(null);
 		if (this.node) {
-			this._getNodeIds(this.node);
+			this._getNodeIds(this.node, this.idNode);
 		}
 		return this;
 	}
@@ -580,28 +591,39 @@ class Elem {
 	/**
 	 * Sets or clears the node's child nodes.
 	 * @param {string} id Node id
-	 * @param {?App~component|Array.<App~component>} children Child component, or array of child components to set, or null to clear exisiting component. May be an elem builder function.
+	 * @param {Elem~node|function|Array.<Elem~node|function>|null} children Child nodes or builder functions, or null to clear the children.
 	 * @returns {this}
 	 */
 	setNodeChildren(id, children) {
 		let node = this._getNode(id);
 		this._validateIsTag(node);
 
-		// Unrender the children if needed
-		if (node.el && node.children) {
-			for (var i = 0; i < node.children.length; i++) {
-				this._unrenderNode(node.children[i]);
+		// Validate the replacement before disturbing the current children.
+		let next = children ? prepareNodeArray(Array.isArray(children) ? children : [ children ]) : [];
+		let idNode = Object.assign(Object.create(null), this.idNode);
+		removeNodeIds(node.children || [], idNode);
+		for (let child of next) {
+			this._getNodeIds(child, idNode);
+		}
+
+		// Cleanup callbacks may update sibling IDs, so publish the index first.
+		this.idNode = idNode;
+		if (node.el) {
+			for (let child of node.children || []) {
+				this._unrenderNode(child);
+			}
+			while (node.el.firstChild) {
+				node.el.removeChild(node.el.firstChild);
 			}
 		}
-		if (!children) {
+
+		if (!next.length) {
 			delete node.children;
 		} else {
-			let c = prepareNodeArray(Array.isArray(children) ? children : [ children ]);
-			node.children = c;
+			node.children = next;
 			if (node.el) {
-				// Render the children
-				for (let i = 0; i < c.length; i++) {
-					this._renderNode(node.el, c[i]);
+				for (let child of next) {
+					this._renderNode(node.el, child);
 				}
 			}
 		}
@@ -614,7 +636,7 @@ class Elem {
 		}
 	}
 
-	_getNodeIds(node) {
+	_getNodeIds(node, idNode) {
 		if (!node || typeof node !== 'object') {
 			throw "Invalid Elem node";
 		}
@@ -626,12 +648,11 @@ class Elem {
 				throw "Node id must be a string";
 			}
 
-			if (this.idNode.hasOwnProperty(id)) {
+			if (id in idNode) {
 				throw "Node id " + id + " used multiple times";
 			}
 
-			// Set node to null (not rendered) as default
-			this.idNode[id] = node;
+			idNode[id] = node;
 		}
 
 		node.el = null;
@@ -644,7 +665,7 @@ class Elem {
 
 				// Iterate over the children
 				for (var i = 0; i < node.children.length; i++) {
-					this._getNodeIds(node.children[i]);
+					this._getNodeIds(node.children[i], idNode);
 				}
 
 				break;

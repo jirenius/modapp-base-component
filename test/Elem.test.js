@@ -2,13 +2,28 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const Elem = require('../.test-lib/Elem.js').default;
 
-function renderElem(t) {
+function renderElem(t, elem = new Elem(n => n.elem('div', [ n.elem('child', 'button') ]))) {
 	function createElement() {
-		return Object.assign(new EventTarget(), { appendChild() {} });
+		const el = new EventTarget();
+		el.childNodes = [];
+		Object.defineProperty(el, 'firstChild', { get: () => el.childNodes[0] || null });
+		el.appendChild = child => {
+			el.childNodes.push(child);
+			child.parentNode = el;
+			return child;
+		};
+		el.removeChild = child => {
+			const index = el.childNodes.indexOf(child);
+			assert.notStrictEqual(index, -1);
+			el.childNodes.splice(index, 1);
+			child.parentNode = null;
+			return child;
+		};
+		return el;
 	}
 
 	const previous = global.document;
-	global.document = { createElement };
+	global.document = { createElement, createTextNode: text => ({ textContent: text }) };
 	t.after(() => {
 		if (previous === undefined) {
 			delete global.document;
@@ -17,7 +32,6 @@ function renderElem(t) {
 		}
 	});
 
-	const elem = new Elem(n => n.elem('div', [ n.elem('child', 'button') ]));
 	elem.render(createElement());
 	return elem;
 }
@@ -45,4 +59,84 @@ test('setNodeEvent replaces a listener on the rendered child and allows removal'
 	elem.removeNodeEvent('child', 'click');
 	child.dispatchEvent(new Event('click'));
 	assert.deepStrictEqual(calls, [ 'first', 'second' ]);
+});
+
+test('setNodeChildren replaces rendered elements and text and updates nested IDs', t => {
+	const elem = renderElem(t, new Elem(n => n.elem('div', [
+		n.elem('target', 'div', [ n.text('old', 'before'), n.elem('item', 'i', [ n.text('nested', 'x') ]) ]),
+		n.elem('sibling', 'span')
+	])));
+	const target = elem.getNode('target');
+	const sibling = elem.getNode('sibling');
+	const oldItem = elem.getNode('item');
+	const oldText = elem.getNode('old');
+
+	assert.strictEqual(elem.setNodeChildren('target', n => n.elem('item', 'b', [ n.text('new', 'after') ])), elem);
+	assert.strictEqual(oldItem.parentNode, null);
+	assert.strictEqual(oldText.parentNode, null);
+	assert.strictEqual(target.childNodes.length, 1);
+	assert.strictEqual(elem.getNode('item'), target.firstChild);
+	assert.strictEqual(elem.getNode('new'), target.firstChild.firstChild);
+	assert.strictEqual(elem.getNode('sibling'), sibling);
+	assert.throws(() => elem.getNode('old'), /Unknown node id/);
+	assert.throws(() => elem.getNode('nested'), /Unknown node id/);
+
+	elem.setNodeChildren('target', null);
+	assert.strictEqual(target.childNodes.length, 0);
+	assert.throws(() => elem.getNode('item'), /Unknown node id/);
+	assert.throws(() => elem.getNode('new'), /Unknown node id/);
+});
+
+test('setNodeChildren indexes children before render and cleans up components on replacement', t => {
+	const elem = new Elem(n => n.elem('target', 'div', [ n.text('old', 'before') ]));
+	const component = new Elem(n => n.elem('span'));
+	elem.setNodeChildren('target', [{ id: 'label', text: 'after' }, n => n.component('part', component) ]);
+	assert.throws(() => elem.getNode('old'), /Unknown node id/);
+	assert.strictEqual(elem.getNode('label'), null);
+	assert.strictEqual(elem.getNode('part'), component);
+
+	renderElem(t, elem);
+	assert.strictEqual(elem.getNode('label').textContent, 'after');
+	assert.strictEqual(component.getElement().parentNode, elem.getElement());
+	elem.setNodeChildren('target', []);
+	assert.strictEqual(component.getElement(), null);
+	assert.strictEqual(elem.getElement().childNodes.length, 0);
+	assert.throws(() => elem.getNode('part'), /Unknown node id/);
+});
+
+test('setNodeChildren rejects duplicate IDs without disturbing the current children', t => {
+	const elem = renderElem(t, new Elem(n => n.elem('root', 'div', [ n.text('old', 'before') ])));
+	const old = elem.getNode('old');
+	assert.throws(() => elem.setNodeChildren('root', n => n.text('root', 'conflict')), /used multiple times/);
+	assert.throws(() => elem.setNodeChildren('root', [ n => n.text('x', 'a'), n => n.text('x', 'b') ]), /used multiple times/);
+	assert.strictEqual(elem.getNode('old'), old);
+	assert.strictEqual(elem.getElement().firstChild, old);
+	assert.throws(() => elem.getNode('x'), /Unknown node id/);
+});
+
+test('setNodeChildren can reuse a builder that returns the same node', t => {
+	const elem = renderElem(t);
+	const item = { id: 'item', tagName: 'span' };
+	const build = () => item;
+	elem.setNodeChildren('child', build);
+	const previous = elem.getNode('item');
+	elem.setNodeChildren('child', build);
+	assert.strictEqual(previous.parentNode, null);
+	assert.strictEqual(elem.getNode('item'), elem.getNode('child').firstChild);
+});
+
+test('setNodeChildren preserves sibling updates made during component cleanup', t => {
+	const component = {
+		render() {},
+		unrender() {
+			elem.setNodeChildren('sidebar', n => n.text('new', 'after'));
+		}
+	};
+	const elem = renderElem(t, new Elem(n => n.elem('div', [
+		n.elem('main', 'main', [ n.component(component) ]),
+		n.elem('sidebar', 'aside', [ n.text('old', 'before') ])
+	])));
+	elem.setNodeChildren('main', null);
+	assert.strictEqual(elem.getNode('new'), elem.getNode('sidebar').firstChild);
+	assert.throws(() => elem.getNode('old'), /Unknown node id/);
 });
