@@ -58,8 +58,6 @@ class Select extends RootElem {
 			return this;
 		}
 
-		//TODO
-
 		return this;
 	}
 
@@ -70,14 +68,6 @@ class Select extends RootElem {
 		}
 
 		return el.value;
-	}
-
-	render(el) {
-		return super.render(el);
-	}
-
-	unrender() {
-		this.rendered = null;
 	}
 }
 

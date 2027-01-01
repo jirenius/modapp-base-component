@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const Elem = require('../.test-lib/Elem.js').default;
+const Select = require('../.test-lib/Select.js').default;
 
 function renderElem(t, elem = new Elem(n => n.elem('div', [ n.elem('child', 'button') ]))) {
 	function createElement() {
@@ -139,4 +140,24 @@ test('setNodeChildren preserves sibling updates made during component cleanup', 
 	elem.setNodeChildren('main', null);
 	assert.strictEqual(elem.getNode('new'), elem.getNode('sidebar').firstChild);
 	assert.throws(() => elem.getNode('old'), /Unknown node id/);
+});
+
+test('Select.unrender removes the select and its option before rendering again', t => {
+	const option = new Elem(n => n.elem('option'));
+	const select = new Select([{ value: 'a', text: 'Alpha' }], { optionFactory: () => option });
+	renderElem(t, select);
+	const first = select.getElement();
+	const parent = first.parentNode;
+	assert.strictEqual(option.getElement().parentNode, first);
+
+	select.unrender();
+	assert.strictEqual(parent.childNodes.length, 0);
+	assert.strictEqual(select.getElement(), null);
+	assert.strictEqual(option.getElement(), null);
+
+	const second = select.render(parent);
+	assert.notStrictEqual(second, first);
+	assert.strictEqual(parent.firstChild, second);
+	assert.strictEqual(option.getElement().parentNode, second);
+	select.unrender();
 });
