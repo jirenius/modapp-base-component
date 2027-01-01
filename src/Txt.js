@@ -42,9 +42,9 @@ class Txt extends RootElem {
 			let tmp = this._text;
 			this._text = text;
 			if (super.getElement()) {
-				offLocaleUpdate(tmp);
+				offLocaleUpdate(tmp, this._handleChange);
 				this._handleChange();
-				onLocaleUpdate(this._text);
+				onLocaleUpdate(this._text, this._handleChange);
 			}
 		}
 
