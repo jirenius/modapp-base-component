@@ -38,7 +38,7 @@ class Button extends RootElem {
 		return this;
 	}
 
-	_handleClick(ev) {
+	_handleClick(ctx, ev) {
 		if (this.click) {
 			this.click(this, ev);
 		}

@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { Context, Elem, Fragment, Pair, Select } = require('../.test-lib/index.js');
+const { Button, Context, Elem, Fragment, Pair, Select } = require('../.test-lib/index.js');
 
 function renderElem(t, elem = new Elem(n => n.elem('div', [ n.elem('child', 'button') ]))) {
 	function createElement(tagName) {
@@ -157,6 +157,19 @@ test('empty HTML roots can be unrendered without removing existing siblings', t 
 	assert.strictEqual(elem.render(parent), null);
 	elem.unrender();
 	assert.strictEqual(parent.firstChild, before);
+});
+
+test('Button passes itself and the original click event to its callback', t => {
+	const click = t.mock.fn();
+	const button = renderElem(t, new Button('Save', click));
+	const event = new Event('click');
+	button.getElement().dispatchEvent(event);
+
+	assert.strictEqual(click.mock.callCount(), 1);
+	const args = click.mock.calls[0].arguments;
+	assert.strictEqual(args[0], button);
+	assert.strictEqual(args[1], event);
+	button.unrender();
 });
 
 test('setEvent attaches a listener after render and forwards context and event', t => {
