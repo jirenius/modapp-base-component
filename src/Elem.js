@@ -155,6 +155,9 @@ function removeNodeIds(children, idNode) {
 	}
 }
 
+// A component can successfully render with a null or undefined result.
+const renderFailed = Symbol('renderFailed');
+
 /**
  * A element node component for rendering complex static node structures.
  */
@@ -167,6 +170,7 @@ class Elem {
 	constructor(node) {
 		this.ctx = this;
 		this.el = null;
+		this._rendered = false;
 		this.setRootNode(node);
 	}
 
@@ -177,7 +181,7 @@ class Elem {
 	 * @returns {this}
 	 */
 	setRootNode(node) {
-		if (this.el) {
+		if (this._rendered) {
 			throw new Error("Call to setRootNode while rendered.");
 		}
 
@@ -191,15 +195,22 @@ class Elem {
 	}
 
 	render(div) {
-		if (this.el) {
+		if (this._rendered) {
 			throw new Error("Already rendered");
 		}
 
-		return this.el = this._renderNode(div, this.node);
+		let el = this._renderNode(div, this.node);
+		if (el === renderFailed) {
+			return null;
+		}
+
+		this.el = el;
+		this._rendered = true;
+		return el;
 	}
 
 	unrender() {
-		if (!this.el) {
+		if (!this._rendered) {
 			return;
 		}
 
@@ -209,6 +220,7 @@ class Elem {
 			this.el.parentNode.removeChild(this.el);
 		}
 		this.el = null;
+		this._rendered = false;
 	}
 
 	/**
@@ -782,7 +794,7 @@ class Elem {
 						: null;
 				} catch (ex) {
 					console.error(ex);
-					return null;
+					return renderFailed;
 				}
 		}
 	}

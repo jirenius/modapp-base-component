@@ -1,7 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const Elem = require('../.test-lib/Elem.js').default;
-const Select = require('../.test-lib/Select.js').default;
+const { Context, Elem, Fragment, Pair, Select } = require('../.test-lib/index.js');
 
 function renderElem(t, elem = new Elem(n => n.elem('div', [ n.elem('child', 'button') ]))) {
 	function createElement() {
@@ -36,6 +35,59 @@ function renderElem(t, elem = new Elem(n => n.elem('div', [ n.elem('child', 'but
 	elem.render(createElement());
 	return elem;
 }
+
+for (const Wrapper of [ Fragment, Pair ]) {
+	test('Elem cleans up and remounts a ' + Wrapper.name + ' root that returns undefined', t => {
+		const parent = renderElem(t, new Elem(n => n.elem('div'))).getElement();
+		const first = new Elem(n => n.elem('span'));
+		const second = new Elem(n => n.text('value'));
+		const component = Wrapper === Fragment ? new Fragment([ first, second ]) : new Pair(first, second);
+		const elem = new Elem(n => n.component(component));
+
+		for (let i = 0; i < 2; i++) {
+			assert.strictEqual(elem.render(parent), undefined);
+			assert.strictEqual(parent.childNodes.length, 2);
+			elem.unrender();
+			assert.strictEqual(parent.childNodes.length, 0);
+			assert.strictEqual(elem.getElement(), null);
+		}
+	});
+}
+
+test('Elem disposes an empty Context root and guards its lifecycle when render returns null', t => {
+	const dispose = t.mock.fn();
+	const context = new Context(() => ({}), dispose, () => null);
+	const elem = new Elem({ component: context });
+
+	assert.strictEqual(elem.render({}), null);
+	const value = context.getContext();
+	assert.throws(() => elem.render({}), /Already rendered/);
+	assert.throws(() => elem.setRootNode({ text: 'replacement' }), /while rendered/);
+	elem.unrender();
+	elem.unrender();
+	assert.strictEqual(dispose.mock.callCount(), 1);
+	assert.strictEqual(dispose.mock.calls[0].arguments[0], value);
+	assert.strictEqual(context.getContext(), null);
+	elem.setRootNode({ text: 'replacement' });
+});
+
+test('Elem does not unrender a component whose render failed and allows a retry', t => {
+	const error = t.mock.method(console, 'error', () => {});
+	const child = renderElem(t);
+	const original = child.getElement();
+	const parent = original.parentNode;
+	const elem = new Elem({ component: child });
+
+	assert.strictEqual(elem.render(parent), null);
+	assert.strictEqual(error.mock.callCount(), 1);
+	elem.unrender();
+	assert.strictEqual(child.getElement(), original);
+
+	child.unrender();
+	assert.strictEqual(elem.render(parent), parent.firstChild);
+	elem.unrender();
+	assert.strictEqual(parent.childNodes.length, 0);
+});
 
 test('setEvent attaches a listener after render and forwards context and event', t => {
 	const elem = renderElem(t);
