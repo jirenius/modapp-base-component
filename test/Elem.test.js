@@ -2,8 +2,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { anim } = require('modapp-utils');
 const { Button, Context, Elem, Fragment, Pair, RootElem, Select, Transition } = require('../.test-lib/index.js');
-const { Fragment: JsxFragment, Pair: JsxPair } = require('../.test-lib/jsx/index.js');
-const { jsxs } = require('../.test-lib/jsx/jsx-runtime.js');
+const { Fragment: JsxFragment, Html: JsxHtml, Pair: JsxPair } = require('../.test-lib/jsx/index.js');
+const { jsx, jsxs } = require('../.test-lib/jsx/jsx-runtime.js');
 
 function renderElem(t, elem = new Elem(n => n.elem('div', [ n.elem('child', 'button') ]))) {
 	function createElement(tagName) {
@@ -101,6 +101,24 @@ test('JSX Pair renders a string key and numeric zero as text nodes', t => {
 	pair.unrender();
 	assert.strictEqual(parent.childNodes.length, 0);
 });
+
+for (const Wrapper of [ JsxFragment, JsxPair ]) {
+	test('JSX ' + Wrapper.name + ' preserves the Html component and its lifecycle', t => {
+		const parent = renderElem(t, new Elem(n => n.elem('div'))).getElement();
+		const html = jsx(JsxHtml, { as: 'section', html: '<b>Hello</b>' });
+		const wrapper = jsxs(Wrapper, { children: [ 'Label', html ] });
+		const child = Wrapper === JsxFragment ? wrapper.getComponents()[1] : wrapper.getValueComponent();
+		assert.strictEqual(child, html);
+
+		wrapper.render(parent);
+		assert.strictEqual(html.getElement(), parent.childNodes[1]);
+		assert.strictEqual(html.getElement().localName, 'section');
+		assert.strictEqual(html.getElement().innerHTML, '<b>Hello</b>');
+		wrapper.unrender();
+		assert.strictEqual(html.getElement(), null);
+		assert.strictEqual(parent.childNodes.length, 0);
+	});
+}
 
 test('Elem disposes an empty Context root and guards its lifecycle when render returns null', t => {
 	const dispose = t.mock.fn();
