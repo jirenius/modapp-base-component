@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { anim } = require('modapp-utils');
 const { Button, Context, Elem, Fragment, Pair, RootElem, Select, Transition } = require('../.test-lib/index.js');
-const { Fragment: JsxFragment, Html: JsxHtml, Pair: JsxPair } = require('../.test-lib/jsx/index.js');
+const { Fragment: JsxFragment, Html: JsxHtml, Pair: JsxPair, Select: JsxSelect } = require('../.test-lib/jsx/index.js');
 const { jsx, jsxs } = require('../.test-lib/jsx/jsx-runtime.js');
 
 function renderElem(t, elem = new Elem(n => n.elem('div', [ n.elem('child', 'button') ]))) {
@@ -34,6 +34,7 @@ function renderElem(t, elem = new Elem(n => n.elem('div', [ n.elem('child', 'but
 			child.parentNode = el;
 			if (tagName === 'select' && el.childNodes.length === 1) {
 				el.value = child.value;
+				el.selectedIndex = 0;
 			}
 			return child;
 		};
@@ -392,6 +393,70 @@ test('Transition can cancel a replacement fade started by onRender', t => {
 	transition.unrender();
 	assert.strictEqual(second.getElement(), null);
 	assert.strictEqual(active.size, 0);
+});
+
+test('JSX Select forwards properties and styles to the rendered select', t => {
+	const select = jsx(JsxSelect, {
+		options: [{ value: 'a', text: 'Alpha' }],
+		disabled: true,
+		multiple: true,
+		tabIndex: 1,
+		properties: { tabIndex: 0, size: 3 },
+		style: { width: '12em' },
+	});
+	assert.strictEqual(select.getProperty('disabled'), true);
+	assert.strictEqual(select.getStyle('width'), '12em');
+	renderElem(t, select);
+	const el = select.getElement();
+	assert.strictEqual(el.disabled, true);
+	assert.strictEqual(el.multiple, true);
+	assert.strictEqual(el.tabIndex, 0);
+	assert.strictEqual(el.size, 3);
+	assert.strictEqual(el.style.width, '12em');
+	select.unrender();
+});
+
+test('JSX Select applies selection properties after its options are mounted', t => {
+	const parent = renderElem(t, new Elem(n => n.elem('div'))).getElement();
+	const options = [{ value: 'a', text: 'Alpha' }, { value: 'b', text: 'Beta' }];
+	const byIndex = jsx(JsxSelect, { options, selectedIndex: 1 });
+	assert.strictEqual(byIndex.render(parent).selectedIndex, 1);
+	byIndex.unrender();
+
+	const byValue = jsx(JsxSelect, { options, properties: { value: 'b' }});
+	assert.strictEqual(byValue.render(parent).value, 'b');
+	byValue.unrender();
+	byValue.setSelected('a');
+	assert.strictEqual(byValue.render(parent).value, 'a');
+	byValue.unrender();
+});
+
+test('Select keeps an unmatched property value distinct from an empty option on remount', t => {
+	const options = [{ value: '', text: 'Choose' }, { value: 'a', text: 'Alpha' }];
+	const select = jsx(JsxSelect, { options, properties: { value: 'missing' }});
+	renderElem(t, select);
+	const el = select.getElement();
+	const parent = el.parentNode;
+	// Browsers report an empty value when no option matched.
+	el.selectedIndex = -1;
+	el.value = '';
+	select.unrender();
+	select.render(parent);
+	assert.strictEqual(select.value, 'missing');
+	select.unrender();
+});
+
+test('Select keeps mutable properties and styles separate from caller-owned objects', t => {
+	const properties = Object.freeze({ disabled: true });
+	const style = Object.freeze({ width: '12em' });
+	const select = new Select([], { properties, style });
+	renderElem(t, select);
+	select.setDisabled(false).setStyle('width', '8em');
+	select.unrender();
+	assert.strictEqual(select.getProperty('disabled'), false);
+	assert.strictEqual(select.getStyle('width'), '8em');
+	assert.strictEqual(properties.disabled, true);
+	assert.strictEqual(style.width, '12em');
 });
 
 test('Select defaults value to an empty string but only selects it when explicitly supplied', t => {

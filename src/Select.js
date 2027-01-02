@@ -14,6 +14,8 @@ class Select extends RootElem {
 	 * @param {string} [opt.value] Initial selection. Omit to keep the browser's default selection.
 	 * @param {string} [opt.className] Class name.
 	 * @param {object} [opt.attributes] Key/value attributes object.
+	 * @param {object} [opt.properties] DOM properties for the select element.
+	 * @param {object} [opt.style] Inline styles for the select element.
 	 * @param {object} [opt.events] Key/value events object, where the key is the event name, and value is the callback.
 	 * @param {function} [opt.optionFactory] A function that builds an option from an object.
 	 */
@@ -22,6 +24,8 @@ class Select extends RootElem {
 			value: { type: '?string' },
 			className: { type: '?string' },
 			attributes: { type: '?object' },
+			properties: { type: '?object' },
+			style: { type: '?object' },
 			events: { type: '?object' },
 			optionFactory: {
 				type: 'function', default: m => {
@@ -39,6 +43,14 @@ class Select extends RootElem {
 
 		for (let i of options) {
 			optionElements.push({ component: opt.optionFactory(i) });
+		}
+
+		// Elem updates these objects when properties and styles change.
+		if (opt.properties) {
+			opt.properties = Object.assign({}, opt.properties);
+		}
+		if (opt.style) {
+			opt.style = Object.assign({}, opt.style);
 		}
 
 		super('select', opt, optionElements);
@@ -72,10 +84,15 @@ class Select extends RootElem {
 	}
 
 	render(parent) {
+		// Read pending properties before getProperty starts returning live DOM values.
+		let value = this._hasValue ? this.value : super.getProperty('value');
+		let selectedIndex = super.getProperty('selectedIndex');
 		let el = super.render(parent);
-		// The browser can only match a value once the options exist.
-		if (this._hasValue) {
-			el.value = this.value;
+		// The browser can only apply the selection once the options exist.
+		if (value !== undefined) {
+			this.setSelected(value);
+		} else if (selectedIndex !== undefined) {
+			el.selectedIndex = selectedIndex;
 		}
 		return el;
 	}
