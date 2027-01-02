@@ -23,6 +23,16 @@ const propertyProp = {
 	value: true,
 };
 
+// Only presence-based attributes use omission for false. ARIA, data-* and
+// enumerated attributes such as draggable need their actual values.
+const booleanAttributes = new Set([
+	'allowfullscreen', 'alpha', 'async', 'autofocus', 'autoplay', 'capture', 'checked',
+	'controls', 'default', 'defer', 'disabled', 'disablepictureinpicture',
+	'disableremoteplayback', 'download', 'formnovalidate', 'hidden', 'incremental', 'inert',
+	'ismap', 'itemscope', 'loop', 'multiple', 'muted', 'nomodule', 'novalidate',
+	'open', 'playsinline', 'readonly', 'required', 'reversed', 'selected', 'switch', 'webkitdirectory',
+]);
+
 function hasOwn(obj, key) {
 	return !!obj && Object.prototype.hasOwnProperty.call(obj, key);
 }
@@ -33,6 +43,25 @@ function cloneObject(obj) {
 	}
 
 	return Object.assign({}, obj);
+}
+
+function normalizeBooleanAttributes(attributes) {
+	// Explicit attributes were copied first. HTML names are case-insensitive.
+	const seen = new Set();
+	for (const key of Object.keys(attributes)) {
+		const name = key.toLowerCase();
+		if (!booleanAttributes.has(name)) {
+			continue;
+		}
+
+		const value = attributes[key];
+		if (seen.has(name) || value == null || value === false) {
+			delete attributes[key];
+		} else if (value === true) {
+			attributes[key] = '';
+		}
+		seen.add(name);
+	}
 }
 
 function mapJsxProps(props, opt) {
@@ -101,7 +130,10 @@ function mapJsxProps(props, opt) {
 	}
 
 	if (attributes) {
-		mapped.attributes = attributes;
+		normalizeBooleanAttributes(attributes);
+		if (Object.keys(attributes).length) {
+			mapped.attributes = attributes;
+		}
 	}
 	if (properties) {
 		mapped.properties = properties;

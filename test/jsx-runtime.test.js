@@ -442,6 +442,52 @@ test('mapJsxProps maps shared RootElem props', function() {
 	assert.strictEqual(Object.prototype.hasOwnProperty.call(mapped, 'children'), false);
 });
 
+test('JSX Input omits false boolean attributes and includes true ones', function() {
+	const input = jsx(Input, { required: false, autoFocus: true, hidden: false, disabled: false });
+	const node = input._rootElem.node;
+	assert.strictEqual(Object.prototype.hasOwnProperty.call(node.attributes, 'required'), false);
+	assert.strictEqual(Object.prototype.hasOwnProperty.call(node.attributes, 'hidden'), false);
+	assert.strictEqual(node.attributes.autoFocus, '');
+	assert.strictEqual(node.properties.disabled, false);
+	assert.strictEqual(jsx(Input, { required: true })._rootElem.node.attributes.required, '');
+});
+
+test('mapJsxProps handles input-specific boolean attributes', function() {
+	for (const name of [ 'webkitdirectory', 'switch', 'incremental', 'alpha' ]) {
+		assert.deepStrictEqual(mapJsxProps({ [name]: false }), {});
+		assert.deepStrictEqual(mapJsxProps({ [name]: true }), { attributes: { [name]: '' }});
+	}
+});
+
+test('mapJsxProps preserves explicit attribute precedence and string-valued booleans', function() {
+	const attributes = { required: false, hidden: true };
+	const mapped = mapJsxProps({
+		attributes,
+		required: true,
+		hidden: false,
+		'aria-expanded': false,
+		'data-ready': true,
+		draggable: false,
+	});
+	assert.deepStrictEqual(mapped.attributes, {
+		hidden: '',
+		'aria-expanded': false,
+		'data-ready': true,
+		draggable: false,
+	});
+	assert.deepStrictEqual(attributes, { required: false, hidden: true });
+});
+
+test('mapJsxProps omits nullish boolean attributes and respects HTML attribute casing', function() {
+	const mapped = mapJsxProps({
+		required: null,
+		autoFocus: true,
+		formNoValidate: false,
+		attributes: { hidden: undefined, autofocus: false, formnovalidate: true },
+	});
+	assert.deepStrictEqual(mapped.attributes, { formnovalidate: '' });
+});
+
 test('mapJsxProps supports omit and ignore options', function() {
 	let mapped = mapJsxProps({
 		text: 'Hello',
