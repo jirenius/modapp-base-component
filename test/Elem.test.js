@@ -9,6 +9,9 @@ function renderElem(t, elem = new Elem(n => n.elem('div', [ n.elem('child', 'but
 		el.localName = tagName;
 		el.style = {};
 		el.childNodes = [];
+		if (tagName === 'option') {
+			el.setAttribute = (name, value) => { el[name] = String(value); };
+		}
 		Object.defineProperty(el, 'firstChild', { get: () => el.childNodes[0] || null });
 		el.appendChild = child => {
 			if (child.nodeType === 11) {
@@ -22,6 +25,9 @@ function renderElem(t, elem = new Elem(n => n.elem('div', [ n.elem('child', 'but
 			}
 			el.childNodes.push(child);
 			child.parentNode = el;
+			if (tagName === 'select' && el.childNodes.length === 1) {
+				el.value = child.value;
+			}
 			return child;
 		};
 		el.removeChild = child => {
@@ -287,6 +293,70 @@ test('setNodeChildren preserves sibling updates made during component cleanup', 
 	elem.setNodeChildren('main', null);
 	assert.strictEqual(elem.getNode('new'), elem.getNode('sidebar').firstChild);
 	assert.throws(() => elem.getNode('old'), /Unknown node id/);
+});
+
+test('Select defaults value to an empty string but only selects it when explicitly supplied', t => {
+	const options = [{ value: 'a', text: 'Alpha' }, { value: '', text: 'None' }];
+	const select = new Select(options);
+	assert.strictEqual(select.value, '');
+	renderElem(t, select);
+	const parent = select.getElement().parentNode;
+	assert.strictEqual(select.getSelected(), 'a');
+	select.unrender();
+
+	const empty = new Select(options, { value: '' });
+	assert.strictEqual(empty.render(parent).value, '');
+	empty.unrender();
+});
+
+test('Select applies the constructor value after rendering the options', t => {
+	const select = new Select([{ value: 'a', text: 'Alpha' }, { value: 'b', text: 'Beta' }], { value: 'b' });
+	assert.strictEqual(select.value, 'b');
+	renderElem(t, select);
+	assert.strictEqual(select.getSelected(), 'b');
+	select.unrender();
+});
+
+test('Select applies the last pending value after rendering its options', t => {
+	const select = new Select([{ value: 'a', text: 'Alpha' }, { value: '', text: 'None' }]);
+	assert.strictEqual(select.setSelected('a'), select);
+	select.setSelected('');
+	renderElem(t, select);
+	assert.strictEqual(select.getElement().value, '');
+	assert.strictEqual(select.getSelected(), '');
+	select.unrender();
+});
+
+test('Select updates the live value even after a user changes the selection', t => {
+	const select = renderElem(t, new Select([{ value: 'a', text: 'Alpha' }, { value: 'b', text: 'Beta' }]));
+	const el = select.getElement();
+	assert.strictEqual(select.getSelected(), 'a');
+	assert.strictEqual(select.setSelected('b'), select);
+	assert.strictEqual(el.value, 'b');
+	el.value = 'a';
+	select.setSelected('b');
+	assert.strictEqual(select.getSelected(), 'b');
+	select.unrender();
+});
+
+test('Select restores the live selection on remount and accepts a new pending value', t => {
+	const select = new Select([
+		{ value: 'a', text: 'Alpha' },
+		{ value: 'b', text: 'Beta' },
+		{ value: 'c', text: 'Gamma' }
+	]);
+	select.setSelected('b');
+	renderElem(t, select);
+	const parent = select.getElement().parentNode;
+	assert.strictEqual(select.getSelected(), 'b');
+	select.getElement().value = 'c';
+	select.unrender();
+	assert.strictEqual(select.getSelected(), null);
+	assert.strictEqual(select.render(parent).value, 'c');
+	select.unrender();
+	select.setSelected('b');
+	assert.strictEqual(select.render(parent).value, 'b');
+	select.unrender();
 });
 
 test('Select.unrender removes the select and its option before rendering again', t => {

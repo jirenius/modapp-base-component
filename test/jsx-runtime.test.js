@@ -137,11 +137,13 @@ test('returns Html instances for JSX component tags', function() {
 test('returns Select instances for JSX component tags', function() {
 	let select = jsx(Select, {
 		options: [{ value: 'a', text: 'Alpha' }],
+		value: 'a',
 		optionFactory: option => new Txt(option.text),
 		className: 'picker',
 	});
 
 	assert.ok(select instanceof Select);
+	assert.strictEqual(select.value, 'a');
 	assert.strictEqual(select._rootElem.node.tagName, 'select');
 	assert.strictEqual(select._rootElem.node.className, 'picker');
 	assert.strictEqual(select._rootElem.node.children.length, 1);
