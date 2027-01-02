@@ -24,7 +24,7 @@
  */
 
 /**
- * HTML node object
+ * HTML node object. Element lookups return the first inserted node, or null for empty markup.
  * @typedef {Object} Elem~html
  * @property {string} html HTML to be put in the node
  * @property {string} [id] Node id used to access the node.
@@ -129,12 +129,12 @@ function prepareNodeArray(children) {
 }
 
 function prepareNode(node) {
-	if (!node) {
-		return node;
+	if (typeof node === 'function') {
+		node = node(n);
 	}
 
-	if (typeof node === 'function') {
-		return node(n);
+	if (!node) {
+		return node;
 	}
 
 	let c = Object.assign({}, node);
@@ -143,6 +143,36 @@ function prepareNode(node) {
 	}
 	return c;
 }
+
+function removeNodeIds(children, idNode) {
+	for (let child of children) {
+		if (child.id) {
+			delete idNode[child.id];
+		}
+		if (child.children) {
+			removeNodeIds(child.children, idNode);
+		}
+	}
+}
+
+function parseHtml(parent, html) {
+	let template = document.createElement('template');
+	let fragment = template.content;
+	if (parent.nodeType === 1) {
+		// Preserve the parent's parsing context (e.g. table rows) in an inert document.
+		let context = fragment.ownerDocument.createElementNS(parent.namespaceURI, parent.localName);
+		context.insertAdjacentHTML('beforeend', html);
+		while (context.firstChild) {
+			fragment.appendChild(context.firstChild);
+		}
+	} else {
+		template.innerHTML = html;
+	}
+	return fragment;
+}
+
+// A component can successfully render with a null or undefined result.
+const renderFailed = Symbol('renderFailed');
 
 /**
  * A element node component for rendering complex static node structures.
@@ -156,6 +186,7 @@ class Elem {
 	constructor(node) {
 		this.ctx = this;
 		this.el = null;
+		this._rendered = false;
 		this.setRootNode(node);
 	}
 
@@ -166,38 +197,47 @@ class Elem {
 	 * @returns {this}
 	 */
 	setRootNode(node) {
-		if (this.el) {
+		if (this._rendered) {
 			throw new Error("Call to setRootNode while rendered.");
 		}
 
 		this.node = prepareNode(node);
 
-		this.idNode = {};
+		this.idNode = Object.create(null);
 		if (this.node) {
-			this._getNodeIds(this.node);
+			this._getNodeIds(this.node, this.idNode);
 		}
 		return this;
 	}
 
 	render(div) {
-		if (this.el) {
+		if (this._rendered) {
 			throw new Error("Already rendered");
 		}
 
-		return this.el = this._renderNode(div, this.node);
+		let el = this._renderNode(div, this.node);
+		if (el === renderFailed) {
+			return null;
+		}
+
+		this.el = el;
+		this._rendered = true;
+		return el;
 	}
 
 	unrender() {
-		if (!this.el) {
+		if (!this._rendered) {
 			return;
 		}
 
 		this._unrenderNode(this.node);
 
-		if (this._getType(this.node) !== 'component') {
+		let type = this._getType(this.node);
+		if (type === 'tag' || type === 'text') {
 			this.el.parentNode.removeChild(this.el);
 		}
 		this.el = null;
+		this._rendered = false;
 	}
 
 	/**
@@ -521,7 +561,7 @@ class Elem {
 	}
 
 	setNodeDisabled(id, disabled) {
-		return this.setNodeProperty(this._getNode(id), 'disabled', disabled);
+		return this._setProperty(this._getNode(id), 'disabled', disabled);
 	}
 
 	setEvent(event, callback) {
@@ -572,7 +612,7 @@ class Elem {
 		if (node.el) {
 			node.eventListeners = node.eventListeners || {};
 			let cb = function(cb, ev) { cb(this.ctx, ev); }.bind(this, callback);
-			el.addEventListener(event, cb);
+			node.el.addEventListener(event, cb);
 			node.eventListeners[event] = cb;
 		}
 	}
@@ -580,28 +620,39 @@ class Elem {
 	/**
 	 * Sets or clears the node's child nodes.
 	 * @param {string} id Node id
-	 * @param {?App~component|Array.<App~component>} children Child component, or array of child components to set, or null to clear exisiting component. May be an elem builder function.
+	 * @param {Elem~node|function|Array.<Elem~node|function>|null} children Child nodes or builder functions, or null to clear the children.
 	 * @returns {this}
 	 */
 	setNodeChildren(id, children) {
 		let node = this._getNode(id);
 		this._validateIsTag(node);
 
-		// Unrender the children if needed
-		if (node.el && node.children) {
-			for (var i = 0; i < node.children.length; i++) {
-				this._unrenderNode(node.children[i]);
+		// Validate the replacement before disturbing the current children.
+		let next = children ? prepareNodeArray(Array.isArray(children) ? children : [ children ]) : [];
+		let idNode = Object.assign(Object.create(null), this.idNode);
+		removeNodeIds(node.children || [], idNode);
+		for (let child of next) {
+			this._getNodeIds(child, idNode);
+		}
+
+		// Cleanup callbacks may update sibling IDs, so publish the index first.
+		this.idNode = idNode;
+		if (node.el) {
+			for (let child of node.children || []) {
+				this._unrenderNode(child);
+			}
+			while (node.el.firstChild) {
+				node.el.removeChild(node.el.firstChild);
 			}
 		}
-		if (!children) {
+
+		if (!next.length) {
 			delete node.children;
 		} else {
-			let c = prepareNodeArray(Array.isArray(children) ? children : [ children ]);
-			node.children = c;
+			node.children = next;
 			if (node.el) {
-				// Render the children
-				for (let i = 0; i < c.length; i++) {
-					this._renderNode(node.el, c[i]);
+				for (let child of next) {
+					this._renderNode(node.el, child);
 				}
 			}
 		}
@@ -614,7 +665,7 @@ class Elem {
 		}
 	}
 
-	_getNodeIds(node) {
+	_getNodeIds(node, idNode) {
 		if (!node || typeof node !== 'object') {
 			throw "Invalid Elem node";
 		}
@@ -626,12 +677,11 @@ class Elem {
 				throw "Node id must be a string";
 			}
 
-			if (this.idNode.hasOwnProperty(id)) {
+			if (id in idNode) {
 				throw "Node id " + id + " used multiple times";
 			}
 
-			// Set node to null (not rendered) as default
-			this.idNode[id] = node;
+			idNode[id] = node;
 		}
 
 		node.el = null;
@@ -644,7 +694,7 @@ class Elem {
 
 				// Iterate over the children
 				for (var i = 0; i < node.children.length; i++) {
-					this._getNodeIds(node.children[i]);
+					this._getNodeIds(node.children[i], idNode);
 				}
 
 				break;
@@ -746,13 +796,12 @@ class Elem {
 				return txtNode;
 
 			case 'html':
-				let r = document.createRange();
-				r.selectNodeContents(div);
-				let eo = r.endOffset;
-				div.insertAdjacentHTML('beforeend', node.html);
-				r.selectNodeContents(div);
-				r.setStart(div, eo);
-				return r.cloneContents();
+				let fragment = parseHtml(div, node.html);
+				// Connecting custom elements can synchronously change the parent's children.
+				node.htmlNodes = Array.from(fragment.childNodes);
+				node.el = node.htmlNodes[0] || null;
+				div.appendChild(fragment);
+				return node.el;
 
 			case 'component':
 				try {
@@ -761,7 +810,7 @@ class Elem {
 						: null;
 				} catch (ex) {
 					console.error(ex);
-					return null;
+					return renderFailed;
 				}
 		}
 	}
@@ -799,6 +848,16 @@ class Elem {
 				break;
 
 			case 'text':
+				node.el = null;
+				break;
+
+			case 'html':
+				for (let child of node.htmlNodes) {
+					if (child.parentNode) {
+						child.parentNode.removeChild(child);
+					}
+				}
+				node.htmlNodes = null;
 				node.el = null;
 				break;
 

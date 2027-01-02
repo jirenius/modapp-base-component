@@ -11,7 +11,7 @@ class Select extends BaseSelect {
 
 		return new Select(props.options || [], mapJsxProps(props, {
 			omit: { options: true },
-			ignore: { optionFactory: true },
+			ignore: { optionFactory: true, value: true },
 		}));
 	}
 }

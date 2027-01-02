@@ -30,17 +30,9 @@ class Html extends RootElem {
 
 	/**
 	 * Sets the html
-	 * @param {string} html HTML string
+	 * @param {string|LocaleString} html HTML string
 	 * @returns {this}
 	 */
-	setHtml(html) {
-		html = html || "";
-
-		this.html = html;
-		this._handleChange();
-
-		return this;
-	}
 	setHtml(html) {
 		html = html || "";
 
@@ -48,9 +40,9 @@ class Html extends RootElem {
 			let tmp = this.html;
 			this.html = html;
 			if (super.getElement()) {
-				offLocaleUpdate(tmp);
+				offLocaleUpdate(tmp, this._handleChange);
 				this._handleChange();
-				onLocaleUpdate(this.html);
+				onLocaleUpdate(this.html, this._handleChange);
 			}
 		}
 

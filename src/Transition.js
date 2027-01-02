@@ -15,6 +15,7 @@ class Transition {
 	 * @param {number} [opt.distance] Swipe distance in pixels. Defaults to 64.
 	 * @param {number} [opt.duration] Swipe duration in milliseconds. Defaults to 150.
 	 * @param {string} [opt.mode] Transition container mode. Defaults to 'flex'.
+	 * @param {function} [opt.onRender] Called with the newly rendered component after it is mounted.
 	 */
 	constructor(opt = {}) {
 		this.opt = Object.assign({ mode: 'flex' }, opt);
@@ -152,7 +153,7 @@ class Transition {
 		}
 
 		// Unrender the currently rendered tab
-		this.animId = anim.swipeOut(this.contDiv, direction, {
+		let outgoing = anim.swipeOut(this.contDiv, direction, {
 			reset: false,
 			callback: () => {
 				this._unrenderComponent();
@@ -161,6 +162,10 @@ class Transition {
 			duration: this.opt.duration,
 			distance: this.opt.distance
 		});
+		// A synchronous swipeOut callback may already have started the next swipeIn.
+		if (outgoing) {
+			this.animId = outgoing;
+		}
 	}
 
 	_isEqual(componentA, componentB) {
@@ -188,10 +193,6 @@ class Transition {
 		let div = elem.append(this.div, elem.create('div', { attributes: { style: 'width: 100%; height: 100%; position: relative; overflow: auto;' }}));
 
 		this.current.render(div);
-		if (this.opt.onRender) {
-			this.onRender(this.current);
-		}
-
 		this.rendered = this.current;
 		this.contDiv = div;
 
@@ -201,6 +202,11 @@ class Transition {
 				duration: this.opt.duration,
 				distance: this.opt.distance
 			});
+		}
+
+		// The callback may replace the component or unrender the transition.
+		if (typeof this.opt.onRender === 'function') {
+			this.opt.onRender(this.rendered);
 		}
 	}
 }

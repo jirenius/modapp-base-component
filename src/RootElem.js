@@ -80,8 +80,7 @@ class RootElem {
 	}
 
 	getStyle(name) {
-		this._rootElem.getStyle(name);
-		return this;
+		return this._rootElem.getStyle(name);
 	}
 
 	setDisabled(isDisabled) {

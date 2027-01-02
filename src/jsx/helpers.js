@@ -37,13 +37,14 @@ function pushJsxPropChild(list, child) {
 		return;
 	}
 
-	if (isOldElemNode(child) || isJsxElementObject(child)) {
-		list.push(child);
+	// Components such as Html can also have fields found on plain Elem nodes.
+	if (isRenderableComponent(child)) {
+		list.push(wrapRenderableComponent(child));
 		return;
 	}
 
-	if (isRenderableComponent(child)) {
-		list.push(wrapRenderableComponent(child));
+	if (isOldElemNode(child) || isJsxElementObject(child)) {
+		list.push(child);
 		return;
 	}
 
@@ -73,6 +74,10 @@ function getTwoJsxChildren(name, props) {
 }
 
 function toComponent(child) {
+	if (typeof child === 'string' || typeof child === 'number') {
+		return new Elem({ text: String(child) });
+	}
+
 	return child && typeof child === 'object' && hasOwn(child, 'component')
 		? child.component
 		: new Elem(child);
