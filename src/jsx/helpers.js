@@ -73,6 +73,10 @@ function getTwoJsxChildren(name, props) {
 }
 
 function toComponent(child) {
+	if (typeof child === 'string' || typeof child === 'number') {
+		return new Elem({ text: String(child) });
+	}
+
 	return child && typeof child === 'object' && hasOwn(child, 'component')
 		? child.component
 		: new Elem(child);

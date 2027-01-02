@@ -2,6 +2,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { anim } = require('modapp-utils');
 const { Button, Context, Elem, Fragment, Pair, RootElem, Select, Transition } = require('../.test-lib/index.js');
+const { Fragment: JsxFragment, Pair: JsxPair } = require('../.test-lib/jsx/index.js');
+const { jsxs } = require('../.test-lib/jsx/jsx-runtime.js');
 
 function renderElem(t, elem = new Elem(n => n.elem('div', [ n.elem('child', 'button') ]))) {
 	function createElement(tagName) {
@@ -81,6 +83,24 @@ for (const Wrapper of [ Fragment, Pair ]) {
 		}
 	});
 }
+
+test('JSX Fragment renders strings and numbers as text nodes in order', t => {
+	const parent = renderElem(t, new Elem(n => n.elem('div'))).getElement();
+	const fragment = jsxs(JsxFragment, { children: [ '<b>literal</b>', [ null, 0, false ], '', -1.5 ] });
+	fragment.render(parent);
+	assert.deepStrictEqual(parent.childNodes.map(node => node.textContent), [ '<b>literal</b>', '0', '', '-1.5' ]);
+	fragment.unrender();
+	assert.strictEqual(parent.childNodes.length, 0);
+});
+
+test('JSX Pair renders a string key and numeric zero as text nodes', t => {
+	const parent = renderElem(t, new Elem(n => n.elem('div'))).getElement();
+	const pair = jsxs(JsxPair, { children: [ 'Count', 0 ] });
+	pair.render(parent);
+	assert.deepStrictEqual(parent.childNodes.map(node => node.textContent), [ 'Count', '0' ]);
+	pair.unrender();
+	assert.strictEqual(parent.childNodes.length, 0);
+});
 
 test('Elem disposes an empty Context root and guards its lifecycle when render returns null', t => {
 	const dispose = t.mock.fn();
