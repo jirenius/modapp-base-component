@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { Button, Context, Elem, Fragment, Pair, RootElem, Select } = require('../.test-lib/index.js');
+const { anim } = require('modapp-utils');
+const { Button, Context, Elem, Fragment, Pair, RootElem, Select, Transition } = require('../.test-lib/index.js');
 
 function renderElem(t, elem = new Elem(n => n.elem('div', [ n.elem('child', 'button') ]))) {
 	function createElement(tagName) {
@@ -9,9 +10,13 @@ function renderElem(t, elem = new Elem(n => n.elem('div', [ n.elem('child', 'but
 		el.localName = tagName;
 		el.style = {};
 		el.childNodes = [];
-		if (tagName === 'option') {
-			el.setAttribute = (name, value) => { el[name] = String(value); };
-		}
+		el.setAttribute = (name, value) => {
+			if (name === 'style') {
+				el.style.cssText = String(value);
+			} else {
+				el[name] = String(value);
+			}
+		};
 		Object.defineProperty(el, 'firstChild', { get: () => el.childNodes[0] || null });
 		el.appendChild = child => {
 			if (child.nodeType === 11) {
@@ -293,6 +298,62 @@ test('setNodeChildren preserves sibling updates made during component cleanup', 
 	elem.setNodeChildren('main', null);
 	assert.strictEqual(elem.getNode('new'), elem.getNode('sidebar').firstChild);
 	assert.throws(() => elem.getNode('old'), /Unknown node id/);
+});
+
+test('Transition calls onRender once per rendered component', t => {
+	const first = new Elem(n => n.elem('span'));
+	const second = new Elem(n => n.elem('div'));
+	const calls = [];
+	const transition = new Transition({
+		onRender(component) {
+			assert.ok(component.getElement().parentNode);
+			calls.push(component);
+		}
+	});
+
+	transition.set(first);
+	assert.strictEqual(calls.length, 0);
+	renderElem(t, transition);
+	transition.set(first);
+	transition.set(second);
+	transition.set(null);
+	transition.unrender();
+	assert.strictEqual(calls.length, 2);
+	assert.strictEqual(calls[0], first);
+	assert.strictEqual(calls[1], second);
+});
+
+test('Transition can cancel a replacement fade started by onRender', t => {
+	const active = new Set();
+	t.mock.method(anim, 'swipeIn', el => {
+		active.add(el);
+		return el;
+	});
+	t.mock.method(anim, 'stop', token => active.delete(token));
+	t.mock.method(anim, 'swipeOut', (el, direction, opt) => {
+		// An outgoing component at zero opacity finishes synchronously.
+		opt.callback();
+		return null;
+	});
+	const first = new Elem(n => n.elem('span'));
+	const second = new Elem(n => n.elem('div'));
+	const transition = new Transition({
+		onRender(component) {
+			if (component === first) {
+				transition.fade(second);
+			}
+		}
+	});
+
+	renderElem(t, transition);
+	transition.fade(first);
+	assert.strictEqual(first.getElement(), null);
+	assert.strictEqual(transition.getComponent(), second);
+	assert.ok(second.getElement());
+	assert.strictEqual(active.size, 1);
+	transition.unrender();
+	assert.strictEqual(second.getElement(), null);
+	assert.strictEqual(active.size, 0);
 });
 
 test('Select defaults value to an empty string but only selects it when explicitly supplied', t => {
